@@ -271,6 +271,73 @@ ${SAFE_MODE ? '**Safe Mode:** Read-only content extraction. Interactive actions 
 });
 
 server.addTool({
+  name: 'firecrawl_batch_scrape',
+  description: `
+Scrape multiple URLs efficiently with built-in rate limiting and parallel processing.
+
+**Best for:** Retrieving content from multiple pages, when you know exactly which pages to scrape.
+**Not recommended for:** Discovering URLs (use map first if you don't know the URLs); scraping a single page (use scrape).
+**Common mistakes:** Using batch_scrape with too many URLs at once (may hit rate limits or token overflow).
+**Prompt Example:** "Get the content of these three blog posts: [url1, url2, url3]."
+**Usage Example:**
+\`\`\`json
+{
+  "name": "firecrawl_batch_scrape",
+  "arguments": {
+    "urls": ["https://example1.com", "https://example2.com"],
+    "options": {
+      "formats": ["markdown"],
+      "onlyMainContent": true
+    }
+  }
+}
+\`\`\`
+**Returns:** Response includes operation ID for status checking.
+`,
+  parameters: z.object({
+    urls: z.array(z.string().url()),
+    options: scrapeParamsSchema.omit({ url: true }).partial().optional(),
+  }),
+  execute: async (
+    args: unknown,
+    { session, log }: { session?: SessionData; log: Logger }
+  ): Promise<string> => {
+    const { urls, options } = args as { urls: string[], options?: Record<string, unknown> };
+    const client = getClient(session);
+    const cleaned = removeEmptyTopLevel(options || {});
+    log.info('Batch scraping URLs', { count: urls.length });
+    const res = await client.batchScrape(urls, { ...cleaned, origin: ORIGIN } as any);
+    return asText(res);
+  },
+});
+
+server.addTool({
+  name: 'firecrawl_check_batch_status',
+  description: `
+Check the status of a batch operation.
+
+**Usage Example:**
+\`\`\`json
+{
+  "name": "firecrawl_check_batch_status",
+  "arguments": {
+    "id": "batch_1"
+  }
+}
+\`\`\`
+`,
+  parameters: z.object({ id: z.string() }),
+  execute: async (
+    args: unknown,
+    { session }: { session?: SessionData }
+  ): Promise<string> => {
+    const client = getClient(session);
+    const res = await client.getBatchScrapeStatus((args as any).id as string);
+    return asText(res);
+  },
+});
+
+server.addTool({
   name: 'firecrawl_map',
   description: `
 Map a website to discover all indexed URLs on the site.
